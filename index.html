@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GraceSync – AI Worship Lyrics (Prototype)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #1a1a2e; color: #eee; }
+    .container { max-width: 950px; margin: 20px auto; padding: 20px; }
+    .panel { background: #16213e; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+    h1, h2, h3 { color: #e94560; margin-bottom: 15px; }
+    button { background: #e94560; border: none; color: white; padding: 10px 20px; border-radius: 8px; cursor: pointer; margin: 5px; font-size: 16px; transition: background 0.2s; }
+    button:hover { background: #ff6b6b; }
+    button:disabled { background: #555; cursor: not-allowed; }
+    select, input, textarea { background: #0f3460; color: white; border: 1px solid #e94560; padding: 10px; border-radius: 8px; margin: 5px; width: 100%; font-size: 16px; }
+    #lyrics-display { padding: 30px; min-height: 300px; border-radius: 10px; text-align: center; font-size: 2em; line-height: 1.5; background-size: cover; background-position: center; background-repeat: no-repeat; }
+    .song-list { max-height: 250px; overflow-y: auto; background: #0f3460; padding: 10px; border-radius: 8px; }
+    .song-item { cursor: pointer; padding: 8px; border-bottom: 1px solid #16213e; transition: background 0.2s; }
+    .song-item:hover { background: #e94560; }
+    .match-info { color: #f0a500; font-weight: bold; }
+    .status-badge { display: inline-block; padding: 3px 10px; border-radius: 12px; background: #0f3460; font-size: 0.9em; }
+    .error { color: #ff4444; }
+    .warning { color: #f0a500; }
+    .flex-row { display: flex; gap: 15px; flex-wrap: wrap; align-items: center; }
+    .small-note { font-size: 0.8em; color: #aaa; }
+    .theme-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .theme-form label { font-size: 0.9em; color: #ccc; }
+    .theme-form input, .theme-form select { margin: 0; }
+    .image-preview { width: 100%; max-height: 120px; object-fit: cover; border-radius: 8px; margin-top: 5px; display: none; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>🎤 GraceSync Prototype</h1>
+  <p>AI‑powered worship lyrics display – now with picture backgrounds!</p>
+
+  <!-- THEME & AUDIO PANEL -->
+  <div class="panel">
+    <div class="flex-row">
+      <label>🎨 Display Theme:
+        <select id="themeSelect" style="width:auto;">
+          <option>Loading themes…</option>
+        </select>
+      </label>
+      <button id="newThemeBtn">➕ New / Customize</button>
+    </div>
+
+    <div class="flex-row" style="margin-top:10px;">
+      <button id="startBtn">🎙 Start Listening</button>
+      <button id="stopBtn" disabled>⏹ Stop</button>
+      <button id="fullscreenBtn">🖥 Fullscreen Lyrics</button>
+    </div>
+
+    <div class="flex-row" style="margin-top:10px;">
+      <label>Microphone source:
+        <select id="audioSourceSelect">
+          <option value="">Loading devices…</option>
+        </select>
+      </label>
+      <label>Speech language:
+        <select id="languageSelect">
+          <option value="en-US">English</option>
+          <option value="yo-NG">Yoruba (online)</option>
+          <option value="en-NG">Pidgin English / Naija</option>
+        </select>
+      </label>
+    </div>
+
+    <p class="small-note" id="micWarning" style="display:none;">⚠️ To use this device, set it as the default microphone in Windows Sound settings, then reload.</p>
+    <p style="margin-top:10px;">Status: <span id="status" class="status-badge">Idle</span></p>
+    <p><small>Heard: <span id="transcriptPreview">—</span></small></p>
+    <div id="matchAlert" class="match-info"></div>
+    <div id="langAlert" class="match-info"></div>
+    <p id="micHint" class="warning" style="display:none;"></p>
+  </div>
+
+  <!-- THEME EDITOR (hidden by default) -->
+  <div class="panel" id="themeEditor" style="display:none;">
+    <h3>🎨 Create / Edit Theme</h3>
+    <div class="theme-form">
+      <label>Theme Name: <input type="text" id="themeName" placeholder="e.g., Gospel Light"></label>
+      <label>Background Color: <input type="color" id="bgColor" value="#000000"></label>
+      <label>Text Color: <input type="color" id="textColor" value="#ffffff"></label>
+      <label>Font Family: 
+        <select id="fontFamily">
+          <option value="Arial, sans-serif">Arial</option>
+          <option value="'Segoe UI', sans-serif">Segoe UI</option>
+          <option value="Georgia, serif">Georgia</option>
+          <option value="'Times New Roman', serif">Times New Roman</option>
+          <option value="'Courier New', monospace">Courier New</option>
+          <option value="Impact, sans-serif">Impact</option>
+        </select>
+      </label>
+      <label>Font Size (px): <input type="number" id="fontSize" value="36" min="18" max="80"></label>
+      <label>Text Shadow: 
+        <select id="textShadow">
+          <option value="none">None</option>
+          <option value="2px 2px 4px #000000">Dark</option>
+          <option value="1px 1px 3px #ffffff">Light</option>
+        </select>
+      </label>
+      <label>Background Image (optional): 
+        <input type="file" id="bgImageUpload" accept="image/*">
+        <img id="imagePreview" class="image-preview" alt="Preview">
+        <button id="removeBgImageBtn" style="display:none;">❌ Remove Image</button>
+      </label>
+    </div>
+    <p class="small-note">⚠️ For best performance, use images under 1 MB. The image will be stored in your browser.</p>
+    <div style="margin-top:10px;">
+      <button id="saveThemeBtn">💾 Save Theme</button>
+      <button id="cancelThemeBtn">❌ Cancel</button>
+    </div>
+  </div>
+
+  <!-- LYRICS DISPLAY -->
+  <div class="panel">
+    <h2>📺 Congregation Display</h2>
+    <div id="lyrics-display">
+      <p>Waiting for audio…</p>
+    </div>
+    <div style="margin-top:15px; text-align:center;">
+      <button id="prevSlide">◀ Previous</button>
+      <span id="slideIndicator" style="margin:0 15px;">Section —/—</span>
+      <button id="nextSlide">Next ▶</button>
+    </div>
+  </div>
+
+  <!-- SONG LIBRARY -->
+  <div class="panel">
+    <h2>📚 Song Library</h2>
+    <div class="song-list" id="songList">
+      <p>Loading songs…</p>
+    </div>
+    <details style="margin-top:15px;">
+      <summary style="cursor:pointer; color:#e94560;">➕ Add New Song</summary>
+      <div style="margin-top:10px;">
+        <input type="text" id="newSongTitle" placeholder="Song Title">
+        <textarea id="newSongLyrics" placeholder="Lyrics (lines separated by newline; mark sections with [Verse], [Chorus], etc.)" rows="6"></textarea>
+        <button id="addSongBtn">Add Song</button>
+      </div>
+    </details>
+  </div>
+</div>
+
+<script>
+// ===================== LOCAL SONG DATABASE =====================
+const SONG_STORAGE = 'gracesync_songs_v2';
+let songs = JSON.parse(localStorage.getItem(SONG_STORAGE) || '[]');
+if (songs.length === 0) {
+  songs = [
+    {
+      title: "Amazing Grace (English)",
+      lyrics: [
+        { section: "Verse 1", lines: ["Amazing grace, how sweet the sound", "That saved a wretch like me", "I once was lost, but now am found", "Was blind, but now I see"] },
+        { section: "Chorus", lines: ["My chains are gone", "I've been set free", "My God, my Savior has ransomed me", "And like a flood, His mercy reigns", "Unending love, amazing grace"] }
+      ]
+    },
+    {
+      title: "Olúwa L'ọba Mi (Yoruba)",
+      lyrics: [
+        { section: "Verse", lines: ["Olúwa, Ìwọ l'ọba mi", "Ìwọ l'ọba mi, Olúwa", "Gbogbo ọlá àti iyìn", "Ṣe tìrẹ láéláé"] },
+        { section: "Chorus", lines: ["Ẹ jẹ ká jó, ẹ jẹ ká yọ̀", "Nítorí Ìwọ l'ọba wa", "Ẹ gbàgbọ́, ẹ má bẹ̀rù", "Olúwa ń jẹ ọba"] }
+      ]
+    }
+  ];
+  saveSongs();
+}
+function saveSongs() { localStorage.setItem(SONG_STORAGE, JSON.stringify(songs)); }
+
+// ===================== THEME SYSTEM =====================
+const THEME_STORAGE = 'gracesync_themes';
+let themes = JSON.parse(localStorage.getItem(THEME_STORAGE) || '[]');
+if (themes.length === 0) {
+  themes = [
+    { name: "Classic Dark", backgroundColor: "#000000", textColor: "#ffffff", fontFamily: "Arial, sans-serif", fontSize: 36, textShadow: "2px 2px 4px #000000", backgroundImage: "" },
+    { name: "Light Mode", backgroundColor: "#ffffff", textColor: "#000000", fontFamily: "Arial, sans-serif", fontSize: 36, textShadow: "none", backgroundImage: "" },
+    { name: "Gold & Glory", backgroundColor: "#1a1a1a", textColor: "#f0c040", fontFamily: "Georgia, serif", fontSize: 38, textShadow: "2px 2px 4px #000", backgroundImage: "" },
+    { name: "Ocean", backgroundColor: "#0b3d5c", textColor: "#e0f7fa", fontFamily: "Arial, sans-serif", fontSize: 36, textShadow: "1px 1px 3px #000", backgroundImage: "" },
+    { name: "Crimson Worship", backgroundColor: "#2e0a0a", textColor: "#ffb3b3", fontFamily: "'Segoe UI', sans-serif", fontSize: 36, textShadow: "2px 2px 4px #000", backgroundImage: "" },
+    { name: "Forest Green", backgroundColor: "#0d2e1a", textColor: "#e6ffe6", fontFamily: "'Times New Roman', serif", fontSize: 36, textShadow: "1px 1px 3px #000", backgroundImage: "" }
+  ];
+  saveThemes();
+}
+function saveThemes() { localStorage.setItem(THEME_STORAGE, JSON.stringify(themes)); }
+
+let currentTheme = themes[0];
+applyTheme(currentTheme);
+
+function applyTheme(theme) {
+  const display = document.getElementById('lyrics-display');
+  display.style.backgroundColor = theme.backgroundColor;
+  display.style.color = theme.textColor;
+  display.style.fontFamily = theme.fontFamily;
+  display.style.fontSize = theme.fontSize + 'px';
+  display.style.textShadow = theme.textShadow || 'none';
+  if (theme.backgroundImage) {
+    display.style.backgroundImage = `url(${theme.backgroundImage})`;
+  } else {
+    display.style.backgroundImage = 'none';
+  }
+}
+
+function populateThemeSelect() {
+  const select = document.getElementById('themeSelect');
+  select.innerHTML = '';
+  themes.forEach((theme, idx) => {
+    const option = document.createElement('option');
+    option.value = idx;
+    option.textContent = theme.name;
+    select.appendChild(option);
+  });
+  const activeIdx = themes.findIndex(t => t.name === currentTheme.name);
+  select.value = activeIdx >= 0 ? activeIdx : 0;
+}
+populateThemeSelect();
+
+document.getElementById('themeSelect').addEventListener('change', (e) => {
+  const idx = e.target.value;
+  if (idx >= 0 && idx < themes.length) {
+    currentTheme = themes[idx];
+    applyTheme(currentTheme);
+  }
+});
+
+// Theme editor
+let uploadedImageData = '';  // temporary holder for new upload
+
+document.getElementById('newThemeBtn').addEventListener('click', () => {
+  document.getElementById('themeEditor').style.display = 'block';
+  document.getElementById('themeName').value = currentTheme.name;
+  document.getElementById('bgColor').value = currentTheme.backgroundColor;
+  document.getElementById('textColor').value = currentTheme.textColor;
+  document.getElementById('fontFamily').value = currentTheme.fontFamily;
+  document.getElementById('fontSize').value = currentTheme.fontSize;
+  document.getElementById('textShadow').value = currentTheme.textShadow || 'none';
+  // Reset image preview
+  uploadedImageData = currentTheme.backgroundImage || '';
+  if (uploadedImageData) {
+    document.getElementById('imagePreview').src = uploadedImageData;
+    document.getElementById('imagePreview').style.display = 'block';
+    document.getElementById('removeBgImageBtn').style.display = 'inline-block';
+  } else {
+    document.getElementById('imagePreview').style.display = 'none';
+    document.getElementById('removeBgImageBtn').style.display = 'none';
+  }
+  document.getElementById('bgImageUpload').value = ''; // clear file input
+});
+
+document.getElementById('cancelThemeBtn').addEventListener('click', () => {
+  document.getElementById('themeEditor').style.display = 'none';
+});
+
+// Handle image upload
+document.getElementById('bgImageUpload').addEventListener('change', function(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) { // 5 MB warning
+    alert('Image is larger than 5 MB. It may not save due to browser storage limits. Please resize.');
+  }
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    uploadedImageData = e.target.result;
+    document.getElementById('imagePreview').src = uploadedImageData;
+    document.getElementById('imagePreview').style.display = 'block';
+    document.getElementById('removeBgImageBtn').style.display = 'inline-block';
+  };
+  reader.readAsDataURL(file);
+});
+
+document.getElementById('removeBgImageBtn').addEventListener('click', () => {
+  uploadedImageData = '';
+  document.getElementById('imagePreview').style.display = 'none';
+  document.getElementById('removeBgImageBtn').style.display = 'none';
+  document.getElementById('bgImageUpload').value = '';
+});
+
+document.getElementById('saveThemeBtn').addEventListener('click', () => {
+  const name = document.getElementById('themeName').value.trim();
+  if (!name) return alert('Please enter a theme name.');
+  const newTheme = {
+    name: name,
+    backgroundColor: document.getElementById('bgColor').value,
+    textColor: document.getElementById('textColor').value,
+    fontFamily: document.getElementById('fontFamily').value,
+    fontSize: parseInt(document.getElementById('fontSize').value, 10) || 36,
+    textShadow: document.getElementById('textShadow').value,
+    backgroundImage: uploadedImageData || ''
+  };
+  const existingIdx = themes.findIndex(t => t.name === name);
+  if (existingIdx >= 0) {
+    themes[existingIdx] = newTheme;
+  } else {
+    themes.push(newTheme);
+  }
+  saveThemes();
+  currentTheme = newTheme;
+  applyTheme(currentTheme);
+  populateThemeSelect();
+  document.getElementById('themeEditor').style.display = 'none';
+});
+
+// ===================== DISPLAY STATE =====================
+let currentSong = null;
+let currentSectionIndex = 0;
+let currentLineIndex = 0;
+
+function renderSongList() {
+  const listEl = document.getElementById('songList');
+  listEl.innerHTML = '';
+  songs.forEach((song, idx) => {
+    const div = document.createElement('div');
+    div.className = 'song-item';
+    div.textContent = song.title;
+    div.onclick = () => loadSong(idx);
+    listEl.appendChild(div);
+  });
+}
+
+function loadSong(index) {
+  currentSong = songs[index];
+  currentSectionIndex = 0;
+  currentLineIndex = 0;
+  document.getElementById('matchAlert').textContent = `🎵 Now showing: ${currentSong.title}`;
+  updateDisplay();
+}
+
+function updateDisplay() {
+  const display = document.getElementById('lyrics-display');
+  if (!currentSong) {
+    display.innerHTML = '<p>Waiting for song match…</p>';
+    updateSlideIndicator(0,0);
+    return;
+  }
+  const section = currentSong.lyrics[currentSectionIndex];
+  if (!section) return;
+  const maxLines = 4;
+  const start = currentLineIndex;
+  const end = Math.min(start + maxLines, section.lines.length);
+  const linesToShow = section.lines.slice(start, end);
+  // Keep the section header and lyrics, but do not reset the background style
+  display.innerHTML = `
+    <h3 style="margin-bottom:10px;">${section.section}</h3>
+    <p>${linesToShow.join('<br>')}</p>
+  `;
+  // Re-apply theme because innerHTML might remove background-image (it doesn't, but to be safe)
+  applyTheme(currentTheme);
+  updateSlideIndicator(currentSectionIndex+1, currentSong.lyrics.length);
+}
+
+function updateSlideIndicator(current, total) {
+  document.getElementById('slideIndicator').textContent = `Section ${current}/${total}`;
+}
+
+function nextSection() {
+  if (!currentSong) return;
+  if (currentSectionIndex < currentSong.lyrics.length - 1) {
+    currentSectionIndex++;
+    currentLineIndex = 0;
+  } else {
+    currentSectionIndex = 0;
+    currentLineIndex = 0;
+  }
+  updateDisplay();
+}
+
+function prevSection() {
+  if (!currentSong) return;
+  if (currentSectionIndex > 0) {
+    currentSectionIndex--;
+    currentLineIndex = 0;
+  } else {
+    currentSectionIndex = currentSong.lyrics.length - 1;
+    currentLineIndex = 0;
+  }
+  updateDisplay();
+}
+
+document.getElementById('prevSlide').onclick = prevSection;
+document.getElementById('nextSlide').onclick = nextSection;
+
+document.getElementById('addSongBtn').onclick = () => {
+  const title = document.getElementById('newSongTitle').value.trim();
+  const rawLyrics = document.getElementById('newSongLyrics').value.trim();
+  if (!title || !rawLyrics) return alert('Enter title and lyrics.');
+  
+  const sections = [];
+  const lines = rawLyrics.split('\n');
+  let currentSection = { section: 'Verse 1', lines: [] };
+  for (const line of lines) {
+    const sectionMatch = line.match(/^\[(.+)\]/);
+    if (sectionMatch) {
+      if (currentSection.lines.length > 0) sections.push(currentSection);
+      currentSection = { section: sectionMatch[1], lines: [] };
+    } else if (line.trim()) {
+      currentSection.lines.push(line.trim());
+    }
+  }
+  if (currentSection.lines.length > 0) sections.push(currentSection);
+  if (sections.length === 0) return alert('No lyrics found. Use [Verse 1] to mark sections.');
+  
+  songs.push({ title, lyrics: sections });
+  saveSongs();
+  renderSongList();
+  document.getElementById('newSongTitle').value = '';
+  document.getElementById('newSongLyrics').value = '';
+  alert('Song added!');
+};
+
+// ===================== AUDIO DEVICE ENUMERATION =====================
+const audioSourceSelect = document.getElementById('audioSourceSelect');
+const micWarning = document.getElementById('micWarning');
+
+async function enumerateAudioDevices() {
+  try {
+    await navigator.mediaDevices.getUserMedia({ audio: true });
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const audioInputs = devices.filter(d => d.kind === 'audioinput');
+    audioSourceSelect.innerHTML = '';
+    if (audioInputs.length === 0) {
+      audioSourceSelect.innerHTML = '<option value="">No microphone found</option>';
+      return;
+    }
+    audioInputs.forEach((device, index) => {
+      const option = document.createElement('option');
+      option.value = device.deviceId;
+      option.textContent = device.label || `Microphone ${index + 1}`;
+      audioSourceSelect.appendChild(option);
+    });
+    audioSourceSelect.selectedIndex = 0;
+    micWarning.style.display = 'block';
+  } catch (err) {
+    audioSourceSelect.innerHTML = '<option value="">Could not list devices (permission?)</option>';
+  }
+}
+enumerateAudioDevices();
+audioSourceSelect.addEventListener('change', () => {
+  micWarning.style.display = 'block';
+  micWarning.textContent = `⚠️ Chrome uses the Windows default recording device. Please set "${audioSourceSelect.options[audioSourceSelect.selectedIndex].textContent}" as the default microphone in Windows Sound settings, then reload this page.`;
+});
+
+// ===================== SPEECH RECOGNITION =====================
+let recognition = null;
+let isListening = false;
+let transcriptBuffer = '';
+
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+const statusEl = document.getElementById('status');
+const transcriptPreview = document.getElementById('transcriptPreview');
+const langAlert = document.getElementById('langAlert');
+const languageSelect = document.getElementById('languageSelect');
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SpeechRecognition) {
+  alert('Your browser does not support speech recognition. Please use Google Chrome.');
+} else {
+  recognition = new SpeechRecognition();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = languageSelect.value;
+
+  languageSelect.addEventListener('change', () => {
+    if (recognition) {
+      recognition.lang = languageSelect.value;
+      if (isListening) { recognition.stop(); }
+      langAlert.textContent = '';
+    }
+  });
+
+  recognition.onstart = () => {
+    statusEl.textContent = 'Listening…';
+    statusEl.style.background = '#2ecc71';
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    document.getElementById('micHint').style.display = 'none';
+  };
+
+  recognition.onend = () => {
+    statusEl.textContent = 'Stopped';
+    statusEl.style.background = '#0f3460';
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    if (isListening) {
+      try { recognition.start(); } catch (e) { isListening = false; }
+    }
+  };
+
+  recognition.onerror = (event) => {
+    statusEl.style.background = '#e74c3c';
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    if (event.error === 'not-allowed') {
+      statusEl.textContent = 'Microphone blocked';
+      document.getElementById('micHint').style.display = 'block';
+      document.getElementById('micHint').innerHTML = `⚠️ Microphone access denied. Click the lock icon in the address bar, set Microphone to "Allow", and reload. If using a file:// URL, try <a href="http://localhost:8000/gracesync.html" style="color:#f0a500;">running a local server</a>.`;
+    } else {
+      statusEl.textContent = `Error: ${event.error}`;
+    }
+    isListening = false;
+  };
+
+  recognition.onresult = (event) => {
+    let finalTranscript = '';
+    let interimTranscript = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const result = event.results[i];
+      if (result.isFinal) {
+        finalTranscript += result[0].transcript;
+      } else {
+        interimTranscript += result[0].transcript;
+      }
+    }
+    const displayText = finalTranscript || interimTranscript;
+    transcriptPreview.textContent = displayText || '…';
+
+    if (finalTranscript) {
+      transcriptBuffer += ' ' + finalTranscript.trim();
+      checkSongMatch(transcriptBuffer.toLowerCase());
+      autoDetectLanguage(finalTranscript);
+    }
+  };
+}
+
+// Auto language detection (Yoruba)
+const YORUBA_CHARS = /[ẹọṣáéíóúàèìòùgbṣ]|(?:gb)/i;
+const YORUBA_COMMON_WORDS = /\b(olúwa|ìwọ|ọlọrun|ẹ|à|ni|tí|kò|ń|gbogbo|láti|fún|pẹ̀lú|nínú|orúkọ|ọba|ọlá|iyìn)\b/i;
+function autoDetectLanguage(text) {
+  if (recognition.lang === 'yo-NG') return;
+  if (YORUBA_CHARS.test(text) || YORUBA_COMMON_WORDS.test(text.toLowerCase())) {
+    recognition.lang = 'yo-NG';
+    languageSelect.value = 'yo-NG';
+    langAlert.textContent = '🌍 Yoruba detected! Speech recognition switched to Yoruba.';
+    if (isListening) recognition.stop();
+  }
+}
+
+function checkSongMatch(transcribedText) {
+  if (currentSong) return;
+  for (let i = 0; i < songs.length; i++) {
+    const song = songs[i];
+    const firstLine = song.lyrics[0].lines[0].toLowerCase();
+    if (transcribedText.includes(firstLine.substring(0, 10)) ||
+        firstLine.includes(transcribedText.substring(0, 10))) {
+      document.getElementById('matchAlert').textContent = `🎵 Matched: ${song.title}`;
+      loadSong(i);
+      return;
+    }
+  }
+}
+
+startBtn.onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach(track => track.stop());
+    isListening = true;
+    transcriptBuffer = '';
+    recognition.lang = languageSelect.value;
+    recognition.start();
+  } catch (err) {
+    alert('Microphone access denied. Please allow it in browser settings and reload.');
+  }
+};
+stopBtn.onclick = () => {
+  isListening = false;
+  recognition.stop();
+};
+
+// Fullscreen lyrics – includes background image
+document.getElementById('fullscreenBtn').onclick = () => {
+  const displayClone = document.getElementById('lyrics-display').cloneNode(true);
+  const theme = currentTheme;
+  const bgImage = theme.backgroundImage ? `background-image: url(${theme.backgroundImage}); background-size: cover; background-position: center;` : '';
+  const win = window.open('', 'GraceSyncDisplay', 'width=800,height=600');
+  win.document.write(`
+    <html>
+      <head><title>GraceSync Display</title>
+      <style>
+        body { margin:0; background-color:${theme.backgroundColor}; color:${theme.textColor}; display:flex; align-items:center; justify-content:center; height:100vh; font-family:${theme.fontFamily}; text-align:center; font-size:${theme.fontSize}px; text-shadow:${theme.textShadow || 'none'}; ${bgImage} }
+        .lyrics { padding:20px; }
+      </style>
+      </head>
+      <body>
+        <div class="lyrics">${displayClone.innerHTML}</div>
+      </body>
+    </html>
+  `);
+};
+
+renderSongList();
+</script>
+</body>
+</html>
